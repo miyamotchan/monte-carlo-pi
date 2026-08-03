@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>モンテカルロ法で円周率を求める</title>
+    
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <!-- MathJax for rendering math formulas -->
+    <script>
+        MathJax = {
+            tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+
+    <style>
+        body { font-family: 'Noto Sans JP', sans-serif; }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            aspect-ratio: 1 / 1;
+        }
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #f8fafc; /* Tailwind slate-50 */
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 min-h-screen">
+
+    <header class="bg-blue-600 text-white p-6 shadow-md">
+        <div class="max-w-4xl mx-auto">
+            <h1 class="text-3xl font-bold">シミュレーションの応用：モンテカルロ法で円周率を求める</h1>
+            <p class="mt-2 text-blue-100">コンピュータの「乱数」を使って、数学の不思議に触れてみよう。</p>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto p-4 sm:p-6 mt-4">
+        
+        <!-- Explanation Section -->
+        <section class="bg-white rounded-xl shadow-sm p-6 mb-8">
+            <h2 class="text-2xl font-bold border-b-2 border-blue-200 pb-2 mb-4">1. どんな仕組み？</h2>
+            <div class="space-y-4 text-lg">
+                <p>
+                    1辺の長さが「$1$」の正方形と、その中にぴったり収まる半径「$1$」の四分円（円の4分の1）を想像してください。
+                </p>
+                <ul class="list-disc list-inside bg-blue-50 p-4 rounded-lg">
+                    <li><strong>正方形の面積:</strong> $1 \times 1 = 1$</li>
+                    <li><strong>四分円の面積:</strong> 半径$1$の円の面積は $\pi \times 1^2 = \pi$。その4分の1なので $\frac{\pi}{4}$</li>
+                </ul>
+                <p>
+                    この正方形の中に、ランダムに無数の点を打ちます。点が十分に多ければ、<strong>「点が入る確率」は「面積の比」に等しくなる</strong>という性質を利用します。
+                </p>
+                <div class="bg-gray-50 p-4 rounded-lg overflow-x-auto text-center">
+                    <p class="mb-2">$$ \frac{\text{四分円の中に入った点の数 }(M)}{\text{全体に打った点の数 }(N)} \approx \frac{\text{四分円の面積}}{\text{正方形の面積}} = \frac{\pi}{4} $$</p>
+                    <p>これを変形すると...</p>
+                    <p class="text-xl font-bold mt-2 text-blue-600">$$ \pi \approx \frac{4M}{N} $$</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Simulation Section -->
+        <section class="bg-white rounded-xl shadow-sm p-6 mb-8">
+            <h2 class="text-2xl font-bold border-b-2 border-blue-200 pb-2 mb-6">2. 実際にシミュレーションしてみよう</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+                
+                <!-- Left: Canvas -->
+                <div class="canvas-container border border-gray-200 rounded-xl overflow-hidden">
+                    <canvas id="simCanvas" width="1000" height="1000"></canvas>
+                </div>
+
+                <!-- Right: Controls & Dashboard -->
+                <div class="space-y-6">
+                    
+                    <!-- Dashboard -->
+                    <div class="bg-gray-800 text-white p-5 rounded-xl shadow-inner space-y-4">
+                        <div class="flex justify-between items-center border-b border-gray-600 pb-2">
+                            <span class="text-gray-300 text-sm">全体の点数 (N)</span>
+                            <span id="displayTotal" class="text-2xl font-mono">0</span>
+                        </div>
+                        <div class="flex justify-between items-center border-b border-gray-600 pb-2">
+                            <span class="text-red-400 text-sm">円内の点数 (M)</span>
+                            <span id="displayInside" class="text-2xl font-mono text-red-400">0</span>
+                        </div>
+                        <div class="flex justify-between items-center pt-2">
+                            <span class="text-blue-300 font-bold">推計された円周率 ($\pi$)</span>
+                            <span id="displayPi" class="text-3xl font-mono font-bold text-blue-400">0.00000</span>
+                        </div>
+                    </div>
+
+                    <!-- Controls -->
+                    <div class="bg-gray-50 p-5 rounded-xl border border-gray-200 space-y-4">
+                        <div>
+                            <label for="speedSlider" class="block text-sm font-medium text-gray-700 mb-1">
+                                1回に打つ点の数: <span id="speedValue" class="font-bold text-blue-600">100</span>
+                            </label>
+                            <input type="range" id="speedSlider" min="1" max="5000" value="100" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer">
+                        </div>
+
+                        <div class="flex gap-2">
+                            <button id="btnAuto" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg transition-colors flex items-center justify-center gap-2">
+                                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg>
+                                オート実行
+                            </button>
+                            <button id="btnStep" class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-3 px-4 rounded-lg transition-colors">
+                                +1回打つ
+                            </button>
+                        </div>
+                        
+                        <button id="btnReset" class="w-full bg-red-100 hover:bg-red-200 text-red-700 font-bold py-2 px-4 rounded-lg transition-colors border border-red-300">
+                            リセット
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+        <!-- Conclusion -->
+        <section class="bg-white rounded-xl shadow-sm p-6 mb-8">
+            <h2 class="text-2xl font-bold border-b-2 border-blue-200 pb-2 mb-4">3. まとめ：大数の法則</h2>
+            <p class="text-lg leading-relaxed">
+                シミュレーションを動かして、点の数が少ないうちは計算結果が「3.0」や「3.3」などバラつくことを確認できましたか？しかし、<strong>点の数（試行回数）が数万、数十万と増えるにつれて、結果は実際の円周率（$3.14159...$）にピタリと近づいていきます。</strong>
+            </p>
+            <p class="text-lg leading-relaxed mt-4">
+                これを数学では「<strong>大数の法則</strong>（たいすうのほうそく）」と呼びます。<br>
+                モンテカルロ法は、この法則を利用して、複雑な図形の面積や、金融の予測、物理学のシミュレーションなど、数式で解くのが難しい問題を「乱数を使った力技」で解く強力な手法として、現代の最先端分野で活躍しています。
+            </p>
+        </section>
+
+    </main>
+
+    <script>
+        // --- DOM Elements ---
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+        const displayTotal = document.getElementById('displayTotal');
+        const displayInside = document.getElementById('displayInside');
+        const displayPi = document.getElementById('displayPi');
+        
+        const speedSlider = document.getElementById('speedSlider');
+        const speedValue = document.getElementById('speedValue');
+        
+        const btnAuto = document.getElementById('btnAuto');
+        const btnStep = document.getElementById('btnStep');
+        const btnReset = document.getElementById('btnReset');
+
+        // --- State Variables ---
+        let totalPoints = 0;
+        let pointsInside = 0;
+        let isRunning = false;
+        let animationId = null;
+
+        // --- Canvas Setup ---
+        // Using a high resolution internal canvas (1000x1000) for sharp rendering on retina displays,
+        // scaled down via CSS.
+        const width = canvas.width;
+        const height = canvas.height;
+        const radius = width; // Quarter circle radius equals canvas width
+
+        // Function to draw the background (square & quarter circle)
+        function drawBackground() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // Draw square (implicit by background, but let's outline it)
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, 0, width, height);
+
+            // Draw quarter circle arc
+            ctx.beginPath();
+            ctx.arc(0, height, radius, 0, -Math.PI / 2, true); // Origin at bottom-left
+            ctx.lineTo(0, height);
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.05)'; // very light blue fill
+            ctx.fill();
+            ctx.strokeStyle = '#3b82f6'; // blue-500
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        }
+
+        // --- STREAMING_CHUNK:Implementing the core math and drawing logic... ---
+        // Function to add points and calculate
+        function addPoints(count) {
+            // Setup drawing batch to optimize performance
+            ctx.fillStyle = 'black'; 
+            
+            for (let i = 0; i < count; i++) {
+                // Generate random numbers between 0 and 1
+                const x = Math.random();
+                const y = Math.random();
+
+                // Check distance from origin (0,0 is bottom-left in our math, but canvas is top-left)
+                const distanceSquared = x * x + y * y;
+                const isInside = distanceSquared <= 1;
+
+                // Map to canvas coordinates (origin at bottom-left)
+                const canvasX = x * width;
+                const canvasY = height - (y * height);
+
+                // Draw the point
+                ctx.beginPath();
+                ctx.arc(canvasX, canvasY, 1.5, 0, Math.PI * 2);
+                
+                if (isInside) {
+                    ctx.fillStyle = '#ef4444'; // red-500 for inside
+                    pointsInside++;
+                } else {
+                    ctx.fillStyle = '#94a3b8'; // slate-400 for outside
+                }
+                ctx.fill();
+                
+                totalPoints++;
+            }
+
+            updateDashboard();
+        }
+
+        // Function to update the UI text
+        function updateDashboard() {
+            displayTotal.innerText = totalPoints.toLocaleString();
+            displayInside.innerText = pointsInside.toLocaleString();
+            
+            if (totalPoints > 0) {
+                const estimatedPi = (4 * pointsInside) / totalPoints;
+                displayPi.innerText = estimatedPi.toFixed(5);
+                
+                // Highlight color if it's getting closer to 3.14159
+                const diff = Math.abs(Math.PI - estimatedPi);
+                if(diff < 0.005) {
+                    displayPi.className = "text-3xl font-mono font-bold text-green-400";
+                } else {
+                    displayPi.className = "text-3xl font-mono font-bold text-blue-400";
+                }
+            } else {
+                displayPi.innerText = "0.00000";
+                displayPi.className = "text-3xl font-mono font-bold text-blue-400";
+            }
+        }
+
+        // --- STREAMING_CHUNK:Wiring up event listeners for interactivity... ---
+        // Animation Loop
+        function loop() {
+            if (!isRunning) return;
+            
+            const speed = parseInt(speedSlider.value, 10);
+            addPoints(speed);
+            
+            animationId = requestAnimationFrame(loop);
+        }
+
+        // Event Listeners
+        speedSlider.addEventListener('input', (e) => {
+            speedValue.innerText = e.target.value;
+        });
+
+        btnAuto.addEventListener('click', () => {
+            isRunning = !isRunning;
+            if (isRunning) {
+                btnAuto.innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path></svg> 一時停止';
+                btnAuto.classList.replace('bg-blue-600', 'bg-yellow-500');
+                btnAuto.classList.replace('hover:bg-blue-700', 'hover:bg-yellow-600');
+                loop();
+            } else {
+                btnAuto.innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg> オート実行';
+                btnAuto.classList.replace('bg-yellow-500', 'bg-blue-600');
+                btnAuto.classList.replace('hover:bg-yellow-600', 'hover:bg-blue-700');
+                cancelAnimationFrame(animationId);
+            }
+        });
+
+        btnStep.addEventListener('click', () => {
+            const speed = parseInt(speedSlider.value, 10);
+            addPoints(speed);
+        });
+
+        btnReset.addEventListener('click', () => {
+            isRunning = false;
+            cancelAnimationFrame(animationId);
+            
+            btnAuto.innerHTML = '<svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"></path></svg> オート実行';
+            btnAuto.classList.replace('bg-yellow-500', 'bg-blue-600');
+            btnAuto.classList.replace('hover:bg-yellow-600', 'hover:bg-blue-700');
+
+            totalPoints = 0;
+            pointsInside = 0;
+            updateDashboard();
+            drawBackground();
+        });
+
+        // Initialize on load
+        window.onload = () => {
+            drawBackground();
+            updateDashboard();
+        };
+    </script>
+</body>
+</html>
